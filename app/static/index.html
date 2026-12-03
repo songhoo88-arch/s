@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>사건 쇼츠 메이커</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif}
+main{max-width:560px;margin:auto;padding:24px 18px 48px}.top{display:flex;align-items:center;gap:10px;margin:8px 0 26px}
+.logo{width:42px;height:42px;border-radius:14px;background:#f59e0b;color:#111827;display:grid;place-items:center;font-size:22px;font-weight:900}
+h1{font-size:22px;margin:0} .muted{color:#aab4c5;font-size:13px;margin-top:4px}
+.panel{background:#151e31;border:1px solid #26334b;border-radius:20px;padding:18px;margin:14px 0}
+.upload{border:1.5px dashed #64748b;border-radius:16px;padding:26px 12px;text-align:center;background:#10192b}
+.upload strong{display:block;font-size:16px;margin:10px 0 4px}.upload small{color:#aab4c5}
+button,.filebtn{border:0;border-radius:13px;background:#f59e0b;color:#111827;font-weight:800;padding:15px 18px;font-size:15px;width:100%;margin-top:14px}
+button:disabled{opacity:.45}.filebtn{display:inline-block;width:auto;margin:12px 0 0}
+input[type=file]{display:none} .pill{display:inline-block;background:#24334d;color:#dbeafe;border-radius:30px;padding:6px 10px;font-size:12px;margin:3px}
+#preview{width:100%;max-height:320px;object-fit:contain;border-radius:12px;margin-top:12px;background:#000;display:none}
+#status{font-weight:700;margin:10px 0;color:#fbbf24}.bar{height:7px;background:#28364d;border-radius:10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#f59e0b;transition:width .3s}
+textarea{width:100%;min-height:180px;background:#0d1628;color:white;border:1px solid #34445e;border-radius:12px;padding:12px;font:14px/1.6 inherit}
+a.download{display:block;text-align:center;background:#22c55e;color:#052e16;font-weight:900;text-decoration:none;padding:15px;border-radius:13px;margin-top:12px}
+.note{font-size:12px;line-height:1.6;color:#9aa8bc}.hidden{display:none}
+</style>
+</head>
+<body><main>
+<div class="top"><div class="logo">S</div><div><h1>사건 쇼츠 메이커</h1><div class="muted">영상 하나로 70초 뉴스형 쇼츠 만들기</div></div></div>
+<div class="panel">
+<div><span class="pill">9:16 세로형</span><span class="pill">70초</span><span class="pill">남성 나레이션</span></div>
+<h2 style="font-size:18px;margin:18px 0 12px">① 원본 영상 선택</h2>
+<div class="upload" id="drop">
+<div style="font-size:34px">⬆️</div><strong>사건 영상 업로드</strong><small>MP4 · MOV · WEBM / 최대 500MB</small>
+<label class="filebtn" for="video">갤러리에서 영상 선택</label><input id="video" type="file" accept="video/mp4,video/quicktime,video/webm">
+<video id="preview" controls playsinline></video><div id="filename" class="muted"></div>
+</div>
+<button id="start" disabled>AI 자동 편집 시작</button>
+<p class="note">업로드한 영상의 장면과 음성을 분석해 대본·나레이션·자막을 생성합니다. 영상 속 사실관계는 반드시 사람이 확인하세요.</p>
+</div>
+<div class="panel hidden" id="progress">
+<h2 style="font-size:18px;margin:0">② 제작 진행 상황</h2><div id="status">대기 중</div><div class="bar"><i id="fill"></i></div>
+</div>
+<div class="panel hidden" id="result">
+<h2 style="font-size:18px;margin:0 0 12px">③ 생성된 대본</h2>
+<input id="title" style="width:100%;padding:12px;background:#0d1628;color:white;border:1px solid #34445e;border-radius:10px;margin-bottom:10px" readonly>
+<textarea id="script" readonly></textarea>
+<div id="videoResult"></div>
+</div>
+<div class="panel"><h3 style="font-size:15px;margin:0 0 8px">안내</h3><p class="note">본 도구는 사용 권한이 있는 영상 제작을 위한 프로토타입입니다. 방송사 영상·타인 제보 영상의 무단 재사용은 저작권 및 초상권 문제가 생길 수 있습니다. 범죄 혐의나 신원 등 확인되지 않은 내용은 사실처럼 게시하지 마세요.</p></div>
+</main>
+<script>
+const fileInput=document.querySelector('#video'), start=document.querySelector('#start'), preview=document.querySelector('#preview');
+let selected=null;
+fileInput.addEventListener('change',()=>{
+ selected=fileInput.files[0]; if(!selected)return;
+ document.querySelector('#filename').textContent=selected.name+' · '+(selected.size/1024/1024).toFixed(1)+'MB';
+ preview.src=URL.createObjectURL(selected);preview.style.display='block';start.disabled=false;
+});
+start.addEventListener('click',async()=>{
+ if(!selected)return;
+ start.disabled=true;document.querySelector('#progress').classList.remove('hidden');
+ document.querySelector('#result').classList.add('hidden');
+ document.querySelector('#status').textContent='영상 업로드 중';
+ const fd=new FormData();fd.append('video',selected);
+ try{
+  const r=await fetch('/api/jobs',{method:'POST',body:fd});const data=await r.json();
+  if(!r.ok)throw new Error(data.detail||'업로드 실패');
+  poll(data.job_id);
+ }catch(e){document.querySelector('#status').textContent='오류: '+e.message;start.disabled=false;}
+});
+async function poll(id){
+ const labels=['대기 중','영상 분석 중','남성 음성 생성 중','자막 및 영상 합성 중','완료'];
+ const widths=[5,28,55,78,100];
+ const timer=setInterval(async()=>{
+  try{
+   const r=await fetch('/api/jobs/'+id);const d=await r.json();
+   document.querySelector('#status').textContent=d.status;
+   let n=labels.indexOf(d.status);document.querySelector('#fill').style.width=(n<0?15:widths[n])+'%';
+   if(d.title){document.querySelector('#result').classList.remove('hidden');document.querySelector('#title').value=d.title;document.querySelector('#script').value=d.script||'';}
+   if(d.status==='완료'){
+    clearInterval(timer);document.querySelector('#videoResult').innerHTML=`<video controls playsinline style="width:100%;border-radius:12px;margin-top:12px" src="${d.video_url}"></video><a class="download" href="${d.video_url}" download="event_shorts.mp4">완성 영상 저장</a>`;
+    start.disabled=false;
+   }else if(d.status==='오류'){
+    clearInterval(timer);document.querySelector('#status').textContent='오류: '+d.error;start.disabled=false;
+   }
+  }catch(e){clearInterval(timer);document.querySelector('#status').textContent='상태 확인 실패';start.disabled=false;}
+ },2500);
+}
+</script></body></html>
