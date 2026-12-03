@@ -1,4 +1,4 @@
-fastapi==0.115.12
-uvicorn[standard]==0.34.0
-python-multipart==0.0.20
-openai>=1.75.0
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.17
+openai==1.58.1
